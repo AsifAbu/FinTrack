@@ -38,7 +38,6 @@ const INCOME_TYPES = [
   { value: 'SALARY', label: 'Salary' },
   { value: 'CHEER', label: 'Cheer' },
   { value: 'PROFIT_SHARE', label: 'Profit Share' },
-  { value: 'EID_BONUS', label: 'Eid Festival Bonus' },
   { value: 'LEAVE_ENCASHMENT', label: 'Leave Encashment' },
   { value: 'CERTIFICATION', label: 'Certification Reimbursement' },
   { value: 'HOLIDAY_SUPPORT', label: 'Holiday Support' },
@@ -136,7 +135,6 @@ export function IncomeModal({
 
   // Salary fields
   const [actualPaisa, setActualPaisa] = useState<number | null>(null);
-  const [bonusPaisa, setBonusPaisa] = useState<number | null>(null);
   const [otherPaisa, setOtherPaisa] = useState<number | null>(null);
 
   // Other income fields
@@ -154,7 +152,7 @@ export function IncomeModal({
 
   // User enters in-hand (net received); gross = in-hand + TDS
   const inHandPortion = category === 'SALARY'
-    ? (actualPaisa ?? 0) + (bonusPaisa ?? 0) + (otherPaisa ?? 0)
+    ? (actualPaisa ?? 0) + (otherPaisa ?? 0)
     : (amountPaisa ?? 0);
   const tds = tdsPaisa ?? 0;
   const gross = inHandPortion + tds;
@@ -176,17 +174,17 @@ export function IncomeModal({
       if (isSal) {
         // gross stored = in-hand + TDS; reconstruct in-hand for display
         setActualPaisa(editEntry.gross_paisa - editEntry.tds_paisa);
-        setBonusPaisa(null); setOtherPaisa(null);
+        setOtherPaisa(null);
       } else {
         setIncomeType(editEntry.income_type);
         setAmountPaisa(editEntry.gross_paisa - editEntry.tds_paisa);
-        setActualPaisa(null); setBonusPaisa(null); setOtherPaisa(null);
+        setActualPaisa(null); setOtherPaisa(null);
       }
     } else if (prefillFromLatestSalary) {
       setCategory('SALARY');
       setMonth(prefillMonth ?? '');
       setActualPaisa(prefillFromLatestSalary.gross_paisa - (prefillFromLatestSalary.tds_paisa || 0));
-      setBonusPaisa(null); setOtherPaisa(null);
+      setOtherPaisa(null);
       setTdsPaisa(prefillFromLatestSalary.tds_paisa || null);
       setIsTaxable(true);
       setEmployerName(prefillFromLatestSalary.employer_name ?? '');
@@ -195,7 +193,7 @@ export function IncomeModal({
     } else {
       setCategory('SALARY');
       setMonth(prefillMonth ?? '');
-      setActualPaisa(null); setBonusPaisa(null); setOtherPaisa(null);
+      setActualPaisa(null); setOtherPaisa(null);
       setTdsPaisa(null); setIsTaxable(true); setEmployerName('');
       setNotes(''); setPayerName(''); setEarnedPeriod(''); setAmountPaisa(null);
       setIncomeType('CHEER'); setSavingsAccountId('');
@@ -212,6 +210,7 @@ export function IncomeModal({
     if (!month) { setError('Month is required'); return; }
     if (gross === 0) { setError('Amount is required'); return; }
     if (tds < 0) { setError('TDS cannot be negative'); return; }
+    if (!savingsAccountId) { setError('Please select a receiving bank account'); return; }
 
     const finalIncomeType = category === 'SALARY' ? 'SALARY' : incomeType;
     setSaving(true); setError(null);
@@ -225,15 +224,13 @@ export function IncomeModal({
           notes: notes || null,
           savings_account_id: savingsAccountId || null,
         });
-      } else if (finalIncomeType === 'SALARY' && ((bonusPaisa ?? 0) > 0 || (otherPaisa ?? 0) > 0)) {
-        // Bonus and allowances are separate income components (FR-03, US-21, F-08): the salary entry
-        // carries the salary and its TDS; the festival bonus and other allowances get their own
-        // entries, received into the same account. Totals, In-Hand and tax are unchanged.
+      } else if (finalIncomeType === 'SALARY' && (otherPaisa ?? 0) > 0) {
+        // Other allowances are a separate income component: salary entry carries salary + TDS,
+        // other allowances get their own entry received into the same account.
         const stamp = Date.now();
         const shared = { month, is_taxable: isTaxable, employer_name: employerName || null, notes: notes || null, savings_account_id: savingsAccountId || null };
         const parts = [
           { income_type: 'SALARY', gross_paisa: (actualPaisa ?? 0) + tds, tds_paisa: tds },
-          ...((bonusPaisa ?? 0) > 0 ? [{ income_type: 'EID_BONUS', gross_paisa: bonusPaisa!, tds_paisa: 0 }] : []),
           ...((otherPaisa ?? 0) > 0 ? [{ income_type: 'OTHER', gross_paisa: otherPaisa!, tds_paisa: 0 }] : []),
         ].filter((p) => p.gross_paisa > 0);
         for (const p of parts) {
@@ -315,10 +312,6 @@ export function IncomeModal({
               <MoneyInput value={tdsPaisa} onChange={setTdsPaisa} id="tds-paisa-salary" onValidityChange={validity('tds-salary')} />
               <span style={{ font: 'var(--t-caption)', color: 'var(--fg-muted)' }}>Tax deducted at source</span>
             </FieldLabel>
-            <FieldLabel label="Festival Bonus (৳)">
-              <MoneyInput value={bonusPaisa} onChange={setBonusPaisa} id="bonus-paisa" onValidityChange={validity('bonus')} />
-              <span style={{ font: 'var(--t-caption)', color: 'var(--fg-muted)' }}>Saved as its own Eid Festival Bonus entry (allowances as Other)</span>
-            </FieldLabel>
             <FieldLabel label="Other Allowances (৳)">
               <MoneyInput value={otherPaisa} onChange={setOtherPaisa} id="other-paisa" onValidityChange={validity('other')} />
               <span style={{ font: 'var(--t-caption)', color: 'var(--fg-muted)' }}>e.g. medical, travel, festival allowance</span>
@@ -359,19 +352,26 @@ export function IncomeModal({
           </>
         )}
 
-        {/* Receiving account */}
-        {receivingAccounts.length > 0 && (
-          <FieldLabel label="Received into" required={isSalary}>
-            <select value={savingsAccountId} onChange={(e) => setSavingsAccountId(e.target.value)} style={inputStyle} required={isSalary}>
-              <option value="">{isSalary ? 'Select account' : 'Not into one of my accounts'}</option>
+        {/* Receiving bank account — required */}
+        <FieldLabel label="Received into Bank / Wallet" required>
+          {receivingAccounts.length > 0 ? (
+            <select value={savingsAccountId} onChange={(e) => setSavingsAccountId(e.target.value)} style={inputStyle}>
+              <option value="">— Select account —</option>
               {receivingAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}{a.type === 'CASH' ? '' : ` · ${a.bank_name}`} · ৳{(a.balance_paisa / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </option>
               ))}
             </select>
-          </FieldLabel>
-        )}
+          ) : (
+            <div style={{ padding: '10px 12px', borderRadius: 8, border: '1px dashed var(--border)', background: 'var(--bg-sunken)', font: 'var(--t-caption)', color: 'var(--fg-secondary)' }}>
+              No bank accounts added yet.{' '}
+              <a href="/savings" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+                Go to Bank &amp; Wallet →
+              </a>
+            </div>
+          )}
+        </FieldLabel>
 
         {/* Notes */}
         <FieldLabel label="Notes">

@@ -54,7 +54,7 @@ const INCOME_TYPES = [
   { value: 'CERTIFICATION', label: 'Certification Reimbursement' },
   { value: 'HOLIDAY_SUPPORT', label: 'Holiday Support' },
   { value: 'OTHER', label: 'Other' },
-];
+]; // EID_BONUS kept only for displaying existing historical entries in the breakdown table
 
 
 function fiscalYears(): string[] {
