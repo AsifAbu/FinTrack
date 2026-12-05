@@ -24,7 +24,7 @@ interface FixedExpenseTemplate {
   due_day: number;
   start_month: string;
   end_month: string | null;
-  cadence?: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+  cadence?: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME';
   due_month?: number | null;
   monthly_equivalent_paisa?: number;
   category: { id: string; name: string; routing_type: string };
@@ -332,6 +332,7 @@ function TemplateModal({ open, onClose, onSaved, edit, categories, savingsAccoun
   const [name, setName] = useState('');
   const [standardAmountPaisa, setStandardAmountPaisa] = useState<number | null>(null);
   const [dueDay, setDueDay] = useState(1);
+  const [cadence, setCadence] = useState<'MONTHLY' | 'ONE_TIME'>('MONTHLY');
   const [categoryId, setCategoryId] = useState('');
   const [savingsAccountId, setSavingsAccountId] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -341,11 +342,12 @@ function TemplateModal({ open, onClose, onSaved, edit, categories, savingsAccoun
     if (!open) return;
     if (edit) {
       setName(edit.name); setStandardAmountPaisa(edit.standard_amount_paisa); setDueDay(edit.due_day);
+      setCadence((edit.cadence === 'ONE_TIME' ? 'ONE_TIME' : 'MONTHLY') as 'MONTHLY' | 'ONE_TIME');
       setCategoryId(edit.category.id);
       const linked = savingsAccounts.find(a => a.id === edit.savings_account?.id);
       setSavingsAccountId(linked && isDepositTarget(linked) ? linked.id : '');
     } else {
-      setName(''); setStandardAmountPaisa(null); setDueDay(1); setCategoryId(''); setSavingsAccountId('');
+      setName(''); setStandardAmountPaisa(null); setDueDay(1); setCadence('MONTHLY'); setCategoryId(''); setSavingsAccountId('');
     }
     setError(null);
   }, [open, edit, savingsAccounts]);
@@ -355,13 +357,13 @@ function TemplateModal({ open, onClose, onSaved, edit, categories, savingsAccoun
 
   async function handleSave() {
     if (!name.trim() || !standardAmountPaisa || !categoryId) { setError('All required fields must be filled'); return; }
-    if (needsSavingsAccount && !savingsAccountId) { setError('A savings account is required for DPS category'); return; }
+    if (needsSavingsAccount && !savingsAccountId) { setError('Select the account to deposit into'); return; }
     setSaving(true); setError(null);
     try {
       if (edit) {
         await api.patch(`/fixed-expenses/${edit.id}`, { name, standard_amount_paisa: standardAmountPaisa, due_day: dueDay, savings_account_id: savingsAccountId || null });
       } else {
-        await api.post('/fixed-expenses', { name, standard_amount_paisa: standardAmountPaisa, due_day: dueDay, category_id: categoryId, savings_account_id: savingsAccountId || null });
+        await api.post('/fixed-expenses', { name, standard_amount_paisa: standardAmountPaisa, due_day: dueDay, cadence, category_id: categoryId, savings_account_id: savingsAccountId || null });
       }
       onSaved(); onClose();
     } catch (err: unknown) {
@@ -380,6 +382,18 @@ function TemplateModal({ open, onClose, onSaved, edit, categories, savingsAccoun
           Standard Amount (৳)
           <MoneyInput value={standardAmountPaisa} onChange={setStandardAmountPaisa} id="template-amount" />
         </label>
+        {!edit && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, font: 'var(--t-body)' }}>
+            Recurrence
+            <select value={cadence} onChange={e => setCadence(e.target.value as 'MONTHLY' | 'ONE_TIME')} style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-sunken)', color: 'var(--fg-primary)' }}>
+              <option value="MONTHLY">Monthly (recurring)</option>
+              <option value="ONE_TIME">One-time payment</option>
+            </select>
+            {cadence === 'ONE_TIME' && (
+              <span style={{ font: 'var(--t-caption)', color: 'var(--fg-muted)' }}>Creates a single entry for the current month only. Use this for Sanchaypatra purchases, FDR deposits, or any one-off payment.</span>
+            )}
+          </label>
+        )}
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, font: 'var(--t-body)' }}>
           Due Day of Month
           <input type="number" min={1} max={31} value={dueDay} onChange={e => setDueDay(Number(e.target.value))} style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-sunken)', color: 'var(--fg-primary)' }} />
@@ -395,9 +409,9 @@ function TemplateModal({ open, onClose, onSaved, edit, categories, savingsAccoun
         )}
         {needsSavingsAccount && (
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4, font: 'var(--t-body)' }}>
-            Deposit into (DPS account)
+            Deposit into account
             <select value={savingsAccountId} onChange={e => setSavingsAccountId(e.target.value)} style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-sunken)', color: 'var(--fg-primary)' }}>
-              <option value="">Select DPS account…</option>
+              <option value="">Select account…</option>
               {savingsAccounts.filter(isDepositTarget).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
             <span style={{ font: 'var(--t-caption)', color: 'var(--fg-muted)' }}>

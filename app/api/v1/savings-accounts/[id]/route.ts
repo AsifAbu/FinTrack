@@ -49,7 +49,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   if (user instanceof Response) return user;
 
   const acct = await prisma.savingsAccount.findFirst({
-    where: { id: params.id, userId: user.id },
+    where: { id: params.id, userId: user.id, isDeleted: false },
   });
   if (!acct) return Response.json({ error: 'Not found', code: 'NOT_FOUND' }, { status: 404 });
 
@@ -62,7 +62,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (user instanceof Response) return user;
 
   const acct = await prisma.savingsAccount.findFirst({
-    where: { id: params.id, userId: user.id },
+    where: { id: params.id, userId: user.id, isDeleted: false },
   });
   if (!acct) return Response.json({ error: 'Not found', code: 'NOT_FOUND' }, { status: 404 });
 
@@ -139,4 +139,46 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const balance = await computeBalance(updated.id, user.id);
   return Response.json(acctToJson(updated, balance, true));
+}
+
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  const user = await authenticate(req);
+  if (user instanceof Response) return user;
+
+  const acct = await prisma.savingsAccount.findFirst({
+    where: { id: params.id, userId: user.id, isDeleted: false },
+  });
+  if (!acct) return Response.json({ error: 'Not found', code: 'NOT_FOUND' }, { status: 404 });
+
+  // Block if any child accounts (DPS/FDR) exist and are not yet deleted
+  const openChildren = await prisma.savingsAccount.count({
+    where: { userId: user.id, parentAccountId: acct.id, isDeleted: false },
+  });
+  if (openChildren > 0) {
+    return Response.json(
+      { error: 'Delete the DPS/FDR accounts under this account first', code: 'HAS_CHILD_ACCOUNTS' },
+      { status: 422 },
+    );
+  }
+
+  // Cascade-nullify FKs in a transaction so the history records remain intact
+  await prisma.$transaction([
+    // Unlink income entries that credited this account
+    prisma.incomeEntry.updateMany({
+      where: { savingsAccountId: acct.id, userId: user.id, isDeleted: false },
+      data: { savingsAccountId: null },
+    }),
+    // Unlink fixed expense templates that deposit into this account
+    prisma.fixedExpense.updateMany({
+      where: { savingsAccountId: acct.id, userId: user.id },
+      data: { savingsAccountId: null },
+    }),
+    // Soft-delete the account itself
+    prisma.savingsAccount.update({
+      where: { id: acct.id },
+      data: { isDeleted: true, deletedAt: new Date() },
+    }),
+  ]);
+
+  return new Response(null, { status: 204 });
 }

@@ -51,6 +51,9 @@ export async function ensureInstances(userId: string, month: string): Promise<vo
     // Skip if this month is after the template's end
     if (endMonth && compareYM(month, endMonth) > 0) continue;
 
+    // ONE_TIME: only create for the start month; skip all other months
+    if (tmpl.cadence === 'ONE_TIME' && month !== effectiveStart) continue;
+
     // Skip months that are not due for non-monthly cadences
     if (tmpl.cadence === 'QUARTERLY' && tmpl.dueMonth != null) {
       const diff = ((mo - tmpl.dueMonth + 12) % 12);

@@ -63,6 +63,7 @@ enum FixedExpenseCadence {
   MONTHLY
   QUARTERLY
   ANNUAL
+  ONE_TIME
 }
 
 enum LoanDirection {
@@ -304,6 +305,8 @@ model SavingsAccount {
   interestRateBps        Int?                @map("interest_rate_bps")
   closedOn               DateTime?           @db.Date @map("closed_on")
   parentAccountId        String?             @map("parent_account_id")
+  isDeleted              Boolean             @default(false) @map("is_deleted")
+  deletedAt              DateTime?           @map("deleted_at")
   createdAt              DateTime            @default(now()) @map("created_at")
   updatedAt              DateTime            @updatedAt @map("updated_at")
 

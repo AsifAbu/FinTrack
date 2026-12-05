@@ -7,6 +7,7 @@ function monthlyEquivalent(amountPaisa: bigint, cadence: string): number {
   const n = Number(amountPaisa);
   if (cadence === 'QUARTERLY') return Math.round(n / 3);
   if (cadence === 'ANNUAL') return Math.round(n / 12);
+  if (cadence === 'ONE_TIME') return 0; // one-time payments don't contribute to monthly fixed commitments
   return n;
 }
 
@@ -77,8 +78,8 @@ export async function POST(req: Request) {
   if (due_day < 1 || due_day > 31) {
     return Response.json({ error: 'due_day must be 1–31', code: 'VALIDATION_ERROR' }, { status: 422 });
   }
-  if (!['MONTHLY', 'QUARTERLY', 'ANNUAL'].includes(cadence)) {
-    return Response.json({ error: 'cadence must be MONTHLY, QUARTERLY, or ANNUAL', code: 'VALIDATION_ERROR' }, { status: 422 });
+  if (!['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'].includes(cadence)) {
+    return Response.json({ error: 'cadence must be MONTHLY, QUARTERLY, ANNUAL, or ONE_TIME', code: 'VALIDATION_ERROR' }, { status: 422 });
   }
   if ((cadence === 'QUARTERLY' || cadence === 'ANNUAL') && (due_month == null || due_month < 1 || due_month > 12)) {
     return Response.json({ error: 'due_month (1–12) is required for QUARTERLY and ANNUAL cadences', code: 'VALIDATION_ERROR' }, { status: 422 });

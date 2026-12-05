@@ -37,6 +37,8 @@ function formatMonthDisplay(val: string): string {
 
 // ── Calendar popup ────────────────────────────────────────────────────────────
 
+type NavLevel = 'days' | 'months' | 'years' | 'ranges';
+
 function CalendarPopup({
   value,
   onChange,
@@ -53,6 +55,10 @@ function CalendarPopup({
 
   const [viewY, setViewY] = useState(initY);
   const [viewM, setViewM] = useState(initM);
+  const [navLevel, setNavLevel] = useState<NavLevel>('days');
+  const [decadeStart, setDecadeStart] = useState(() => Math.floor(initY / 10) * 10);
+
+  function cbStart() { return Math.floor(decadeStart / 120) * 120; }
 
   function daysInMonth(y: number, m: number) {
     return new Date(y, m + 1, 0).getDate();
@@ -85,12 +91,28 @@ function CalendarPopup({
   }
 
   function prev() {
-    if (viewM === 0) { setViewM(11); setViewY(viewY - 1); }
-    else setViewM(viewM - 1);
+    if (navLevel === 'days') {
+      if (viewM === 0) { setViewM(11); setViewY(viewY - 1); }
+      else setViewM(viewM - 1);
+    } else if (navLevel === 'months') {
+      setViewY(y => y - 1);
+    } else if (navLevel === 'years') {
+      setDecadeStart(d => d - 10);
+    } else {
+      setDecadeStart(d => d - 120);
+    }
   }
   function next() {
-    if (viewM === 11) { setViewM(0); setViewY(viewY + 1); }
-    else setViewM(viewM + 1);
+    if (navLevel === 'days') {
+      if (viewM === 11) { setViewM(0); setViewY(viewY + 1); }
+      else setViewM(viewM + 1);
+    } else if (navLevel === 'months') {
+      setViewY(y => y + 1);
+    } else if (navLevel === 'years') {
+      setDecadeStart(d => d + 10);
+    } else {
+      setDecadeStart(d => d + 120);
+    }
   }
   function pick(c: typeof cells[0]) {
     const mm = String(c.m + 1).padStart(2, '0');
@@ -98,6 +120,17 @@ function CalendarPopup({
     onChange(`${c.y}-${mm}-${dd}`);
     onClose();
   }
+  function drillUp() {
+    if (navLevel === 'days') setNavLevel('months');
+    else if (navLevel === 'months') { setDecadeStart(Math.floor(viewY / 10) * 10); setNavLevel('years'); }
+    else if (navLevel === 'years') setNavLevel('ranges');
+  }
+
+  const choiceBtn: React.CSSProperties = {
+    padding: '9px 0', borderRadius: 8, border: 'none', cursor: 'pointer',
+    textAlign: 'center', font: '400 13px var(--font-space-grotesk, system-ui)',
+    backgroundColor: 'var(--bg-sunken)', color: 'var(--fg-primary)', transition: 'background 0.1s',
+  };
 
   return (
     <div style={{
@@ -110,47 +143,161 @@ function CalendarPopup({
       width: 290,
     }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
         <button type="button" onClick={prev} style={navBtn}>{'‹'}</button>
-        <span style={{ font: '600 15px var(--font-space-grotesk, system-ui)', color: 'var(--fg-primary)' }}>
-          {MONTHS[viewM]}
-          <span style={{ color: 'var(--accent)', marginLeft: 6 }}>{viewY}</span>
-        </span>
+        <button
+          type="button"
+          onClick={navLevel !== 'ranges' ? drillUp : undefined}
+          style={{
+            font: '600 15px var(--font-space-grotesk, system-ui)',
+            color: 'var(--fg-primary)',
+            backgroundColor: 'transparent',
+            border: 'none',
+            cursor: navLevel !== 'ranges' ? 'pointer' : 'default',
+            padding: '4px 8px',
+            borderRadius: 6,
+          }}
+        >
+          {navLevel === 'days' && <>{MONTHS[viewM]} <span style={{ color: 'var(--accent)' }}>{viewY}</span></>}
+          {navLevel === 'months' && <span style={{ color: 'var(--accent)' }}>{viewY}</span>}
+          {navLevel === 'years' && <span style={{ color: 'var(--accent)' }}>{decadeStart}–{decadeStart + 9}</span>}
+          {navLevel === 'ranges' && <span style={{ color: 'var(--accent)' }}>{cbStart()}–{cbStart() + 119}</span>}
+        </button>
         <button type="button" onClick={next} style={navBtn}>{'›'}</button>
       </div>
 
-      {/* Day headers */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 4 }}>
-        {DAYS.map(d => (
-          <div key={d} style={{ textAlign: 'center', font: '500 11px var(--font-space-grotesk, system-ui)', color: 'var(--fg-muted)', padding: '2px 0 6px' }}>{d}</div>
-        ))}
-      </div>
+      {/* Breadcrumb — shown when drilling up from days */}
+      {navLevel !== 'days' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--fg-muted)', marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
+          <span style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setNavLevel('days')}>
+            {MONTHS_SHORT[viewM]} {viewY}
+          </span>
+          {(navLevel === 'years' || navLevel === 'ranges') && (
+            <><span>›</span><span style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setNavLevel('months')}>{viewY}</span></>
+          )}
+          {navLevel === 'ranges' && (
+            <><span>›</span><span style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setNavLevel('years')}>{decadeStart}–{decadeStart + 9}</span></>
+          )}
+          <span>›</span>
+          <span>{navLevel.charAt(0).toUpperCase() + navLevel.slice(1)}</span>
+        </div>
+      )}
 
-      {/* Date grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
-        {cells.map((c, i) => {
-          const isSelected = !c.outside && sel && sel.y === c.y && sel.m === c.m && sel.d === c.d;
-          const isToday = !c.outside && c.y === t.y && c.m === t.m && c.d === t.d;
-          return (
-            <button
-              key={i}
-              type="button"
-              onClick={() => pick(c)}
-              style={{
-                width: '100%', aspectRatio: '1', borderRadius: '50%', border: 'none',
-                cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                font: `${isSelected || isToday ? 600 : 400} 13px var(--font-space-grotesk, system-ui)`,
-                background: isSelected ? 'var(--accent)' : isToday ? 'rgba(37,99,235,0.12)' : 'transparent',
-                color: isSelected ? '#fff' : c.outside ? 'var(--fg-muted)' : isToday ? 'var(--accent)' : 'var(--fg-primary)',
-                opacity: c.outside ? 0.4 : 1,
-                transition: 'background 0.1s',
-              }}
-            >
-              {c.d}
-            </button>
-          );
-        })}
-      </div>
+      {/* Day headers — days level only */}
+      {navLevel === 'days' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 4 }}>
+          {DAYS.map(d => (
+            <div key={d} style={{ textAlign: 'center', font: '500 11px var(--font-space-grotesk, system-ui)', color: 'var(--fg-muted)', padding: '2px 0 6px' }}>{d}</div>
+          ))}
+        </div>
+      )}
+
+      {/* Date grid — days level */}
+      {navLevel === 'days' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
+          {cells.map((c, i) => {
+            const isSelected = !c.outside && sel && sel.y === c.y && sel.m === c.m && sel.d === c.d;
+            const isToday = !c.outside && c.y === t.y && c.m === t.m && c.d === t.d;
+            return (
+              <button
+                key={i}
+                type="button"
+                onClick={() => pick(c)}
+                style={{
+                  width: '100%', aspectRatio: '1', borderRadius: '50%', border: 'none',
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  font: `${isSelected || isToday ? 600 : 400} 13px var(--font-space-grotesk, system-ui)`,
+                  background: isSelected ? 'var(--accent)' : isToday ? 'rgba(37,99,235,0.12)' : 'transparent',
+                  color: isSelected ? '#fff' : c.outside ? 'var(--fg-muted)' : isToday ? 'var(--accent)' : 'var(--fg-primary)',
+                  opacity: c.outside ? 0.4 : 1,
+                  transition: 'background 0.1s',
+                }}
+              >
+                {c.d}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Month grid — months level */}
+      {navLevel === 'months' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+          {MONTHS_SHORT.map((name, i) => {
+            const isSelected = !!(sel && sel.y === viewY && sel.m === i);
+            const isCurrent = i === t.m && viewY === t.y;
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() => { setViewM(i); setNavLevel('days'); }}
+                style={{
+                  ...choiceBtn,
+                  fontWeight: isSelected ? 700 : 400,
+                  backgroundColor: isSelected ? 'var(--accent)' : isCurrent ? 'rgba(37,99,235,0.1)' : 'var(--bg-sunken)',
+                  color: isSelected ? '#fff' : isCurrent ? 'var(--accent)' : 'var(--fg-primary)',
+                }}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Year grid — years level */}
+      {navLevel === 'years' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+          {Array.from({ length: 10 }, (_, i) => decadeStart + i).map(y => {
+            const isSelected = sel?.y === y;
+            const isCurrent = y === t.y;
+            const isView = y === viewY && !isSelected;
+            return (
+              <button
+                key={y}
+                type="button"
+                onClick={() => { setViewY(y); setDecadeStart(Math.floor(y / 10) * 10); setNavLevel('months'); }}
+                style={{
+                  ...choiceBtn,
+                  fontWeight: isSelected ? 700 : 400,
+                  border: isView ? '1px solid var(--accent)' : 'none',
+                  backgroundColor: isSelected ? 'var(--accent)' : isCurrent ? 'rgba(37,99,235,0.1)' : 'var(--bg-sunken)',
+                  color: isSelected ? '#fff' : isCurrent ? 'var(--accent)' : 'var(--fg-primary)',
+                }}
+              >
+                {y}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Decade range grid — ranges level */}
+      {navLevel === 'ranges' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+          {Array.from({ length: 12 }, (_, i) => cbStart() + i * 10).map(ds => {
+            const isCurrent = decadeStart === ds;
+            const isToday = t.y >= ds && t.y < ds + 10;
+            return (
+              <button
+                key={ds}
+                type="button"
+                onClick={() => { setDecadeStart(ds); setNavLevel('years'); }}
+                style={{
+                  ...choiceBtn,
+                  fontSize: 12,
+                  fontWeight: isCurrent ? 700 : 400,
+                  padding: '9px 4px',
+                  backgroundColor: isCurrent ? 'var(--accent)' : isToday ? 'rgba(37,99,235,0.1)' : 'var(--bg-sunken)',
+                  color: isCurrent ? '#fff' : isToday ? 'var(--accent)' : 'var(--fg-primary)',
+                }}
+              >
+                {ds}–{ds + 9}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

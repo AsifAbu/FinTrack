@@ -34,7 +34,7 @@ const FUNDING_SIGN: Record<string, bigint> = {
 /** Balance of every account the user owns: opening balance ± transactions + income received (gross − TDS). */
 export async function loadAccountsWithBalances(userId: string) {
   const [accounts, targetSums, fundingSums, incomeSums] = await Promise.all([
-    prisma.savingsAccount.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
+    prisma.savingsAccount.findMany({ where: { userId, isDeleted: false }, orderBy: { createdAt: 'asc' } }),
     prisma.transaction.groupBy({
       by: ['savingsAccountId', 'type'],
       where: { userId, isDeleted: false, savingsAccountId: { not: null } },
@@ -121,7 +121,7 @@ export async function validateParentAccount(userId: string, type: string, parent
     return;
   }
   if (!parentId) throw new AccountRuleError(422, 'PARENT_REQUIRED', 'Choose the bank or MFS account this account sits under');
-  const parent = await prisma.savingsAccount.findFirst({ where: { id: parentId, userId } });
+  const parent = await prisma.savingsAccount.findFirst({ where: { id: parentId, userId, isDeleted: false } });
   if (!parent) throw new AccountRuleError(422, 'VALIDATION_ERROR', 'Parent account not found');
   if (!PARENT_ACCOUNT_TYPES.includes(parent.type)) {
     throw new AccountRuleError(422, 'INVALID_PARENT', 'A parent account must be a Savings or MFS account');
@@ -137,12 +137,12 @@ export function assertPaymentAccount(acct: { type: string; name: string }) {
 
 /** An account that receives income must be an open Payment Account the user owns. */
 export async function validateReceivingAccount(userId: string, accountId: string) {
-  const acct = await prisma.savingsAccount.findFirst({ where: { id: accountId, userId } });
+  const acct = await prisma.savingsAccount.findFirst({ where: { id: accountId, userId, isDeleted: false } });
   if (!acct) throw new AccountRuleError(422, 'VALIDATION_ERROR', 'Account not found');
   if (acct.closedOn) throw new AccountRuleError(422, 'ACCOUNT_CLOSED', `${acct.name} is closed`);
   assertPaymentAccount(acct);
 }
 
 export async function findCashAccount(userId: string) {
-  return prisma.savingsAccount.findFirst({ where: { userId, type: 'CASH', closedOn: null } });
+  return prisma.savingsAccount.findFirst({ where: { userId, type: 'CASH', closedOn: null, isDeleted: false } });
 }

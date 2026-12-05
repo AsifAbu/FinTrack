@@ -110,7 +110,7 @@ export async function POST(req: Request) {
   }
 
   if (type === 'CASH') {
-    const existingCash = await prisma.savingsAccount.findFirst({ where: { userId: user.id, type: 'CASH', closedOn: null } });
+    const existingCash = await prisma.savingsAccount.findFirst({ where: { userId: user.id, type: 'CASH', closedOn: null, isDeleted: false } });
     if (existingCash) {
       return Response.json({ error: 'You already have an In-Hand Cash account', code: 'CASH_ACCOUNT_EXISTS' }, { status: 409 });
     }

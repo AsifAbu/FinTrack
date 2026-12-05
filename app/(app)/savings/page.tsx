@@ -162,7 +162,7 @@ function AccountModal({ open, onClose, onSaved, editAccount, accounts }: {
   const isCash = type === 'CASH';
   const isInvestment = INVESTMENT_TYPES.includes(type);
   const hasTerm = isChild || isInvestment;
-  const hasInstallment = type === 'DPS' || isInvestment;
+  const hasInstallment = type === 'DPS' || type === 'UNIVERSAL_PENSION' || type === 'INSURANCE';
   const parent = parents.find((p) => p.id === parentId);
 
   function chooseParent(id: string) {
@@ -316,6 +316,11 @@ function AccountModal({ open, onClose, onSaved, editAccount, accounts }: {
             <label style={labelStyle}>
               {isCash ? 'Cash in hand (৳)' : 'Opening balance (৳)'}
               <MoneyInput value={openingBalancePaisa} onChange={setOpeningBalancePaisa} id="opening-bal" />
+              {(isChild || isInvestment) && (
+                <span style={{ font: 'var(--t-caption)', color: 'var(--fg-muted)' }}>
+                  For old accounts: enter balance at the point you started tracking. Leave 0 for new accounts — deposits come from Add Expenses.
+                </span>
+              )}
             </label>
           </div>
         ) : (
@@ -610,6 +615,7 @@ type Actions = {
   onInterest: (a: Account) => void;
   onTransfer: (a: Account) => void;
   onCloseAccount: (a: Account) => void;
+  onDelete: (a: Account) => void;
 };
 
 function AccountActions({ account, actions, hasChildren }: { account: Account; actions: Actions; hasChildren?: boolean }) {
@@ -625,6 +631,7 @@ function AccountActions({ account, actions, hasChildren }: { account: Account; a
       {!closed && account.balance_paisa === 0 && !hasChildren && (
         <button type="button" onClick={() => actions.onCloseAccount(account)} style={{ ...quietButton, borderColor: 'var(--warn)', color: 'var(--warn)' }}>Close account</button>
       )}
+      <button type="button" onClick={() => actions.onDelete(account)} style={{ ...quietButton, borderColor: 'var(--danger)', color: 'var(--danger)' }}>Delete</button>
     </div>
   );
 }
@@ -778,6 +785,7 @@ export default function BankAndWalletPage() {
   const [quick, setQuick] = useState<{ account: Account; action: 'WITHDRAW' | 'INTEREST' } | null>(null);
   const [transferFrom, setTransferFrom] = useState<Account | null>(null);
   const [closeConfirm, setCloseConfirm] = useState<Account | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<Account | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -805,6 +813,16 @@ export default function BankAndWalletPage() {
     load();
   }
 
+  async function confirmDelete(account: Account) {
+    setDeleteConfirm(null);
+    try {
+      await api.delete(`/savings-accounts/${account.id}`);
+      load();
+    } catch (err) {
+      alert(errorMessage(err, 'Could not delete the account.'));
+    }
+  }
+
   const actions: Actions = {
     onHistory: setHistoryAccount,
     onEdit: (a) => { setEditAccount(a); setModalOpen(true); },
@@ -812,6 +830,7 @@ export default function BankAndWalletPage() {
     onInterest: (a) => setQuick({ account: a, action: 'INTEREST' }),
     onTransfer: setTransferFrom,
     onCloseAccount: closeAccount,
+    onDelete: setDeleteConfirm,
   };
 
   const childrenOf = (id: string) => accounts.filter((a) => a.parent_account_id === id);
@@ -938,6 +957,15 @@ export default function BankAndWalletPage() {
         variant="warn"
         onConfirm={() => closeConfirm && confirmClose(closeConfirm)}
         onCancel={() => setCloseConfirm(null)}
+      />
+      <ConfirmDialog
+        open={!!deleteConfirm}
+        title={`Delete "${deleteConfirm?.name}"?`}
+        message="This permanently removes the account. Income entries and fixed expenses linked to it will be unlinked but their history is kept. This cannot be undone."
+        confirmLabel="Delete Account"
+        variant="danger"
+        onConfirm={() => deleteConfirm && confirmDelete(deleteConfirm)}
+        onCancel={() => setDeleteConfirm(null)}
       />
     </div>
   );
