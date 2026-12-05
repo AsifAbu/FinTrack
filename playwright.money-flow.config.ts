@@ -31,7 +31,7 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1440, height: 900 },
     screenshot: 'only-on-failure',
-    trace: 'retain-on-failure',
+    trace: 'off',
   },
   webServer: process.env.APP_URL ? undefined : {
     command: 'pnpm dev',

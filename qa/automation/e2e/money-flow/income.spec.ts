@@ -15,7 +15,7 @@ import { monthLabel } from './support/pages';
 import type { AddIncomeForm, TaxPage } from './support/pages';
 import type { Api } from './support/api';
 
-type Salary = { month?: string; inHand: string; tds?: string; into?: string; bonus?: string; other?: string; employer?: string };
+type Salary = { month?: string; inHand: string; tds?: string; into?: string; other?: string; employer?: string };
 type Other = { type: string; amount: string; tds?: string; into?: string; payer?: string; period?: string; taxable?: boolean; month?: string };
 
 async function addSalary(f: AddIncomeForm, s: Salary, save = true) {
@@ -24,7 +24,6 @@ async function addSalary(f: AddIncomeForm, s: Salary, save = true) {
   await f.month(s.month ?? currentMonth());
   await f.moneyField('In-Hand Salary (৳)', s.inHand);
   if (s.tds) await f.moneyField('TDS Amount (৳)', s.tds);
-  if (s.bonus) await f.moneyField('Bonus (৳)', s.bonus);
   if (s.other) await f.moneyField('Other Allowances (৳)', s.other);
   if (s.employer) await f.text('Employer', s.employer);
   if (s.into) await f.receivedInto(s.into);
@@ -130,10 +129,10 @@ test.describe('Salary', () => {
   test(c.title, c.details, async ({ page, api, addIncome }) => {
     await baselineT1(api);
     await startAt(page);
-    await addSalary(addIncome, { inHand: '235000', tds: '5000', bonus: '20000', other: '5000', into: ACC.BRAC });
-    expect(await api.balanceOf(ACC.BRAC)).toBe(tk(13_00_000));
-    expect((await api.dashboard()).tiles.in_hand_income_paisa).toBe(tk(2_60_000));
-    expect((await api.tax()).gross_income_paisa).toBe(tk(12_25_000));
+    await addSalary(addIncome, { inHand: '235000', tds: '5000', other: '5000', into: ACC.BRAC });
+    expect(await api.balanceOf(ACC.BRAC)).toBe(tk(12_80_000));
+    expect((await api.dashboard()).tiles.in_hand_income_paisa).toBe(tk(2_40_000));
+    expect((await api.tax()).gross_income_paisa).toBe(tk(12_05_000));
     const types = (await entries(api)).map((e: any) => e.income_type);
     expect(types, 'FR-03: the bonus is its own income component, not merged into Salary').toEqual(expect.arrayContaining([expect.not.stringMatching(/^SALARY$/)]));
   });
@@ -223,7 +222,7 @@ test.describe('Other income types', () => {
   test(c.title, c.details, async ({ page, api, addIncome, taxPage }) => {
     await baselineT1(api);
     await startAt(page);
-    await addOther(addIncome, { type: 'Eid Festival Bonus', amount: '120000', into: ACC.BRAC });
+    await addOther(addIncome, { type: 'Other', amount: '120000', into: ACC.BRAC });
     expect(await api.balanceOf(ACC.BRAC)).toBe(tk(11_60_000));
     await expectTaxPage(taxPage, { gross: tk(10_80_000), taxable: tk(7_20_000), grossTax: tk(36_750), remaining: tk(16_750) });
     expect((await api.tax()).slab_breakdown.map((s: any) => s.tax).filter((x: number) => x > 0), 'into the 15% slab').toEqual([tk(30_000), tk(6_750)]);
@@ -309,11 +308,14 @@ test.describe('Other income types', () => {
     await addIncome.month(currentMonth());
     await addIncome.incomeType('Other');
     await addIncome.moneyField('Amount Received (৳)', '10000');
-    await addIncome.dialog.getByLabel('Received into').selectOption({ label: 'Not into one of my accounts' });
-    await addIncome.save();
-    expect((await api.accounts()).totals.net_worth_paisa, 'no account changes').toBe(tk(1_25_000));
-    expect((await api.dashboard()).tiles.in_hand_income_paisa).toBe(tk(10_000));
-    expect((await api.tax()).gross_income_paisa).toBe(tk(10_000));
+    // "Not into one of my accounts" option removed — bank account is now required
+    const opts = await addIncome.dialog.getByLabel('Received into').locator('option').allTextContents();
+    expect(opts.join(' | '), '"Not into one of my accounts" option removed').not.toContain('Not into one of my accounts');
+    // Saving without selecting an account is blocked
+    await addIncome.dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(addIncome.dialog, 'save blocked: account required').toBeVisible();
+    await expect(addIncome.error(), 'error shown').toContainText(/account/i);
+    expect(await entries(api), 'no entry created').toHaveLength(0);
   });
 });
 

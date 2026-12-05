@@ -157,6 +157,72 @@ describe('Instance generation respects cadence', () => {
   });
 });
 
+// ── ONE_TIME cadence ─────────────────────────────────────────────────────────
+
+describe('ONE_TIME cadence', () => {
+  it('creates a ONE_TIME fixed expense (no due_month required)', async () => {
+    const user = await ctx.createUser({ provision: true });
+    const res = await createFixedExpense(ctx, user, {
+      cadence: 'ONE_TIME',
+      start_month: '2026-03',
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.cadence).toBe('ONE_TIME');
+    expect(body.monthly_equivalent_paisa).toBe(0);
+  });
+
+  it('ONE_TIME instance appears only in the start month', async () => {
+    const user = await ctx.createUser({ provision: true });
+    const headers = await ctx.authHeader(user);
+
+    const res = await createFixedExpense(ctx, user, {
+      cadence: 'ONE_TIME',
+      start_month: '2026-03',
+      standard_amount_paisa: 5000000,
+    });
+    expect(res.status).toBe(201);
+
+    // Start month → one instance
+    const marRes = await ctx.makeRequest('GET', '/api/v1/fixed-expense-instances?from=2026-03&to=2026-03', { headers });
+    expect(marRes.status).toBe(200);
+    const mar = await marRes.json();
+    const marInst = mar.find((i: { template_name: string }) => i.template_name === 'Test Expense');
+    expect(marInst).toBeDefined();
+
+    // Next month → no instance
+    const aprRes = await ctx.makeRequest('GET', '/api/v1/fixed-expense-instances?from=2026-04&to=2026-04', { headers });
+    expect(aprRes.status).toBe(200);
+    const apr = await aprRes.json();
+    const aprInst = apr.find((i: { template_name: string }) => i.template_name === 'Test Expense');
+    expect(aprInst).toBeUndefined();
+  });
+
+  it('ONE_TIME has monthly_equivalent_paisa of 0 regardless of standard amount', async () => {
+    const user = await ctx.createUser({ provision: true });
+    const headers = await ctx.authHeader(user);
+
+    await createFixedExpense(ctx, user, {
+      cadence: 'ONE_TIME',
+      start_month: '2026-03',
+      standard_amount_paisa: 10000000,
+    });
+
+    const listRes = await ctx.makeRequest('GET', '/api/v1/fixed-expenses', { headers });
+    expect(listRes.status).toBe(200);
+    const list = await listRes.json();
+    const oneTime = list.find((e: { cadence: string }) => e.cadence === 'ONE_TIME');
+    expect(oneTime).toBeDefined();
+    expect(oneTime.monthly_equivalent_paisa).toBe(0);
+  });
+
+  it('rejects an invalid cadence value', async () => {
+    const user = await ctx.createUser({ provision: true });
+    const res = await createFixedExpense(ctx, user, { cadence: 'WEEKLY' });
+    expect(res.status).toBe(422);
+  });
+});
+
 // ── Monthly equivalent in list ────────────────────────────────────────────────
 
 describe('monthly_equivalent_paisa in fixed expense list', () => {

@@ -93,7 +93,7 @@ export class AddExpensesForm {
     const [y, m, d] = iso.split('-').map(Number);
     const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     await this.form.getByRole('button', { name: /^Date/ }).click();
-    const header = this.page.locator('span').filter({ hasText: new RegExp(`^(${FULL.join('|')})\\s*\\d{4}$`) }).first();
+    const header = this.page.locator('button').filter({ hasText: new RegExp(`^(${FULL.join('|')})\\s*\\d{4}$`) }).first();
     for (let i = 0; i < 36; i++) {
       const [name, year] = ((await header.textContent()) ?? '').match(/^(\D+?)\s*(\d{4})$/)!.slice(1);
       const shown = Number(year) * 12 + FULL.indexOf(name.trim());

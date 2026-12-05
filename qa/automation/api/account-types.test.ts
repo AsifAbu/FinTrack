@@ -367,6 +367,70 @@ describe('TC-P2ACC-020: Add Expenses → Investment pays into an Investment Acco
   });
 });
 
+// ── Savings account deletion (TC-P2ACC-022 to TC-P2ACC-025) ─────────────────
+
+describe('TC-P2ACC-022: DELETE /savings-accounts/:id soft-deletes the account', () => {
+  it('returns 204 and the account no longer appears in the list', async () => {
+    const acct = await account({ name: 'Temp Savings', type: 'SAVINGS' });
+    const del = await ctx.makeRequest('DELETE', `/api/v1/savings-accounts/${acct.id}`, { headers });
+    expect(del.status).toBe(204);
+    const { accounts } = await listAccounts();
+    expect(accounts.find((a) => a.id === acct.id)).toBeUndefined();
+  });
+});
+
+describe('TC-P2ACC-023: DELETE /savings-accounts/:id blocked when open child accounts exist', () => {
+  it('returns 422 HAS_CHILD_ACCOUNTS and the parent is still listed', async () => {
+    const parent = await account({ name: 'BRAC Savings', type: 'SAVINGS' });
+    await account({ name: 'BRAC DPS', type: 'DPS', parent_account_id: parent.id });
+    const del = await ctx.makeRequest('DELETE', `/api/v1/savings-accounts/${parent.id}`, { headers });
+    expect(del.status).toBe(422);
+    expect((await del.json()).code).toBe('HAS_CHILD_ACCOUNTS');
+    const { accounts } = await listAccounts();
+    expect(accounts.find((a) => a.id === parent.id)).toBeDefined();
+  });
+});
+
+describe('TC-P2ACC-024: DELETE unlinks income entries (savingsAccountId → null)', () => {
+  it('income entry still exists but has no account link after the account is deleted', async () => {
+    const acct = await account({ name: 'BRAC Savings', type: 'SAVINGS', opening_balance_paisa: 1000000 });
+    keySeq += 1;
+    const inc = await ctx.makeRequest('POST', '/api/v1/income-entries', {
+      headers,
+      body: { month: '2026-11', income_type: 'SALARY', gross_paisa: 5000000, savings_account_id: acct.id, idempotency_key: `inc-del-${Date.now()}-${keySeq}` },
+    });
+    expect(inc.status).toBe(201);
+    const entry = await inc.json();
+
+    const del = await ctx.makeRequest('DELETE', `/api/v1/savings-accounts/${acct.id}`, { headers });
+    expect(del.status).toBe(204);
+
+    const dbEntry = await ctx.db.incomeEntry.findUnique({ where: { id: entry.id } });
+    expect(dbEntry).not.toBeNull();
+    expect(dbEntry!.savingsAccountId).toBeNull();
+  });
+});
+
+describe('TC-P2ACC-025: DELETE unlinks fixed expense templates (savingsAccountId → null)', () => {
+  it('fixed expense template still exists but loses its deposit account after deletion', async () => {
+    const bracSav = await account({ name: 'BRAC Savings', type: 'SAVINGS' });
+    const dps = await account({ name: 'BRAC DPS', type: 'DPS', parent_account_id: bracSav.id });
+    const tmplRes = await ctx.makeRequest('POST', '/api/v1/fixed-expenses', {
+      headers,
+      body: { name: 'DPS installment', standard_amount_paisa: 500000, due_day: 5, category_id: await categoryId('SAVINGS_DEPOSIT'), savings_account_id: dps.id, start_month: '2026-11' },
+    });
+    expect(tmplRes.status).toBe(201);
+    const tmpl = await tmplRes.json();
+
+    const del = await ctx.makeRequest('DELETE', `/api/v1/savings-accounts/${dps.id}`, { headers });
+    expect(del.status).toBe(204);
+
+    const dbTmpl = await ctx.db.fixedExpense.findUnique({ where: { id: tmpl.id } });
+    expect(dbTmpl).not.toBeNull();
+    expect(dbTmpl!.savingsAccountId).toBeNull();
+  });
+});
+
 describe('TC-P2ACC-002: only DPS and FDR take a parent', () => {
   it('rejects a parent on Sanchaypatra, Investment and Savings accounts', async () => {
     const brac = await account({ name: 'BRAC Savings', type: 'SAVINGS' });

@@ -7,7 +7,7 @@ Phase 2 ticket p2-22. Read this README first.
 | Suite | Included case IDs |
 |-------|------------------|
 | **Smoke** | TC-P2ACC-003, TC-P2ACC-007, TC-P2ACC-012 |
-| **Happy Path** | Smoke + TC-P2ACC-001, TC-P2ACC-002, TC-P2ACC-005, TC-P2ACC-006, TC-P2ACC-008, TC-P2ACC-010, TC-P2ACC-011, TC-P2ACC-013, TC-P2ACC-016, TC-P2ACC-017, TC-P2ACC-018, TC-P2ACC-019, TC-P2ACC-020, TC-P2ACC-021 |
+| **Happy Path** | Smoke + TC-P2ACC-001, TC-P2ACC-002, TC-P2ACC-005, TC-P2ACC-006, TC-P2ACC-008, TC-P2ACC-010, TC-P2ACC-011, TC-P2ACC-013, TC-P2ACC-016, TC-P2ACC-017, TC-P2ACC-018, TC-P2ACC-019, TC-P2ACC-020, TC-P2ACC-021, TC-P2ACC-022, TC-P2ACC-023, TC-P2ACC-024, TC-P2ACC-025 |
 | **Full Regression** | All cases above plus TC-P2ACC-004, TC-P2ACC-009, TC-P2ACC-014, TC-P2ACC-015 |
 
 > Smoke covers the three money paths a user hits daily: paying an expense from an account, receiving income into an account, and reading the totals.
@@ -39,3 +39,7 @@ Every case asserts the balance of **each** account the entry touches, read back 
 | TC-P2ACC-020 | Add Expenses → Investment: bKash ৳20,000 pays a ৳3,000 Insurance premium | bKash ৳17,000; Insurance ৳3,000; tax `insurance` invested 300000; listed by `GET /investments` | API | P1 | Investment payment |
 | TC-P2ACC-021 | Tax page Overview with UPension and Insurance in the result | both rows shown; no Edit button, no number inputs | UI | P1 | Read-only investments |
 | TC-P2ACC-015 | Link an existing parentless DPS to BRAC via PATCH | 200; `parent_account_id` set; totals move the DPS balance from net worth only into bank | API | P2 | Linking legacy accounts |
+| TC-P2ACC-022 | DELETE a savings account with no child accounts | 204; account no longer in `GET /savings-accounts` | API | P1 | Account deletion |
+| TC-P2ACC-023 | DELETE a savings account that has an open DPS child | 422 `HAS_CHILD_ACCOUNTS`; parent still listed | API | P1 | Account deletion guard |
+| TC-P2ACC-024 | DELETE an account that income entries reference | 204; income entry still exists with `savings_account_id: null` | API | P1 | Cascade-nullify income |
+| TC-P2ACC-025 | DELETE an account that a Fixed Expense template targets as deposit account | 204; template still exists with `savings_account_id: null` | API | P1 | Cascade-nullify fixed expenses |
