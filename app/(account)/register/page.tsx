@@ -1,11 +1,13 @@
 ﻿'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import axios from 'axios';
 
 type Stage = 'form' | 'check-email';
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [stage, setStage] = useState<Stage>('form');
   const [sentEmail, setSentEmail] = useState('');
   const [name, setName] = useState('');
@@ -24,7 +26,12 @@ export default function RegisterPage() {
     setFieldErrors({});
     setLoading(true);
     try {
-      await axios.post('/api/v1/auth/register', { name, email, password });
+      const { data } = await axios.post('/api/v1/auth/register', { name, email, password });
+      if (data?.auto_verified) {
+        // Email not configured — user is already verified, go straight to login
+        router.replace('/login?registered=1');
+        return;
+      }
       setSentEmail(email);
       setStage('check-email');
       startCooldown();

@@ -10,3 +10,6 @@ config({ path: resolve(process.cwd(), '.env.local') });
 // Fallback values in case .env.local is absent (CI environments use real env vars).
 process.env.JWT_SECRET ??= 'test-jwt-secret-at-least-32-chars-long';
 process.env.APP_URL ??= 'http://localhost:3000';
+// Simulate a configured email transport so email-flow tests run via InMemoryTransport,
+// without needing a real Resend API key.
+process.env.TEST_EMAIL_MOCK = 'true';

@@ -13,6 +13,7 @@ const PUBLIC_API_PREFIXES = [
   '/api/v1/auth/resend-verification',
   '/api/v1/auth/password-reset',
   '/api/v1/auth/refresh',
+  '/api/v1/auth/logout',  // uses refresh_token cookie, not access token
   '/api/v1/health',
 ];
 const PROTECTED_API_PREFIX = '/api/v1/';

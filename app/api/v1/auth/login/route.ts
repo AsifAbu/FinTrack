@@ -11,6 +11,7 @@ import {
   recordFailedLogin,
   resetRateLimit,
 } from '@/lib/auth';
+import { isEmailConfigured } from '@/lib/email';
 
 const REFRESH_TTL_DAYS = 30; // 30-day sliding window
 
@@ -60,8 +61,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' }, { status: 401 });
   }
 
-  // Check email verified
-  if (!user.emailVerifiedAt) {
+  // Check email verified — skip this gate when email transport is not configured
+  if (isEmailConfigured() && !user.emailVerifiedAt) {
     return NextResponse.json({ error: 'Email not verified', code: 'EMAIL_NOT_VERIFIED' }, { status: 403 });
   }
 

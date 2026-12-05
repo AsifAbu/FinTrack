@@ -1,42 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import { setAccessToken, tryRestoreSession } from '@/lib/api';
 
-export default function LoginPage() {
+function LoginPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const justRegistered = searchParams.get('registered') === '1';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [showResend, setShowResend] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const [resendLoading, setResendLoading] = useState(false);
-
-  function startResendCooldown() {
-    setResendCooldown(60);
-    const interval = setInterval(() => {
-      setResendCooldown((n) => {
-        if (n <= 1) { clearInterval(interval); return 0; }
-        return n - 1;
-      });
-    }, 1000);
-  }
-
-  async function handleResend() {
-    setResendLoading(true);
-    try {
-      await axios.post('/api/v1/auth/resend-verification', { email });
-      startResendCooldown();
-    } catch {
-      // silent
-    } finally {
-      setResendLoading(false);
-    }
-  }
-
   // Attempt silent refresh first
   useEffect(() => {
     tryRestoreSession().then((ok) => {
@@ -59,10 +35,7 @@ export default function LoginPage() {
       if (axios.isAxiosError(err)) {
         const code = err.response?.data?.code;
         const status = err.response?.status;
-        if (status === 403 && code === 'EMAIL_NOT_VERIFIED') {
-          setError('Verify your email first.');
-          setShowResend(true);
-        } else if (status === 403 && code === 'ACCOUNT_DEACTIVATED') {
+        if (status === 403 && code === 'ACCOUNT_DEACTIVATED') {
           const reason = err.response?.data?.reason;
           setError(reason ? `Account deactivated: ${reason}` : 'This account is deactivated. Contact the site admin.');
         } else if (status === 429) {
@@ -81,6 +54,15 @@ export default function LoginPage() {
   return (
     <>
       <h1 style={{ font: 'var(--t-section)', margin: '0 0 24px', color: 'var(--fg-primary)' }}>Sign in</h1>
+      {justRegistered && (
+        <div role="status" style={{
+          padding: '10px 14px', marginBottom: 20, borderRadius: 8,
+          background: '#E8F5E9', border: '1px solid #A5D6A7', color: '#2E7D32',
+          font: 'var(--t-caption)',
+        }}>
+          ✅ Account created! Sign in to continue.
+        </div>
+      )}
       <form onSubmit={handleSubmit} noValidate>
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="email" style={{ display: 'block', font: 'var(--t-label)', marginBottom: 6, color: 'var(--fg-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
@@ -112,25 +94,9 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div role="alert" style={{ color: 'var(--danger)', font: 'var(--t-caption)', marginBottom: showResend ? 8 : 16 }}>
+          <div role="alert" style={{ color: 'var(--danger)', font: 'var(--t-caption)', marginBottom: 16 }}>
             {error}
           </div>
-        )}
-
-        {showResend && (
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={resendCooldown > 0 || resendLoading}
-            style={{
-              width: '100%', padding: '10px', marginBottom: 16, borderRadius: 8,
-              border: '1px solid var(--border)', background: 'transparent',
-              color: resendCooldown > 0 ? 'var(--fg-muted)' : 'var(--accent)',
-              font: 'var(--t-caption)', cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {resendCooldown > 0 ? `Resend verification email (${resendCooldown}s)` : resendLoading ? 'Sending…' : 'Resend verification email'}
-          </button>
         )}
 
         <button
@@ -152,5 +118,13 @@ export default function LoginPage() {
         <a href="/register" style={{ color: 'var(--accent)', textDecoration: 'none' }}>Create an account</a>
       </div>
     </>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageInner />
+    </Suspense>
   );
 }

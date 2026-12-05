@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { generateRawToken, hashToken, checkRegRateLimit, recordRegAttempt, AuthError } from '@/lib/auth';
 import { provisionNewUser } from '@/lib/provision';
-import { getEmailTransport, verificationEmailHtml } from '@/lib/email';
+import { getEmailTransport, isEmailConfigured, verificationEmailHtml } from '@/lib/email';
 import type { Prisma } from '@prisma/client';
 
 async function isRegistrationOpen(): Promise<boolean> {
@@ -68,21 +68,36 @@ export async function POST(req: Request) {
   const passwordHash = await bcrypt.hash(password, 12);
   let rawToken = '';
 
+  const emailReady = isEmailConfigured();
+
   await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
-      data: { email, name, passwordHash },
-    });
-    await provisionNewUser(user.id, tx as unknown as TxClient);
-    rawToken = generateRawToken();
-    await tx.emailToken.create({
       data: {
-        userId: user.id,
-        purpose: 'VERIFY_EMAIL' as Prisma.EmailTokenCreateInput['purpose'],
-        tokenHash: hashToken(rawToken),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        email,
+        name,
+        passwordHash,
+        // Auto-verify when no real email transport is configured
+        ...(emailReady ? {} : { emailVerifiedAt: new Date() }),
       },
     });
+    await provisionNewUser(user.id, tx as unknown as TxClient);
+    if (emailReady) {
+      rawToken = generateRawToken();
+      await tx.emailToken.create({
+        data: {
+          userId: user.id,
+          purpose: 'VERIFY_EMAIL' as Prisma.EmailTokenCreateInput['purpose'],
+          tokenHash: hashToken(rawToken),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
+    }
   });
+
+  if (!emailReady) {
+    // Email not configured — user is already verified, send them straight to login
+    return Response.json({ ...OK_RESPONSE, auto_verified: true });
+  }
 
   const appUrl = process.env.APP_URL ?? 'http://localhost:3000';
   const verifyUrl = `${appUrl}/verify-email?token=${rawToken}`;

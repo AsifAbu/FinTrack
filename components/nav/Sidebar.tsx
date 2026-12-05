@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
-import api from '@/lib/api';
+import { createPortal } from 'react-dom';
+import api, { setAccessToken } from '@/lib/api';
 
 // Inline SVG icons — 20×20 viewBox, stroke-based
 function IconDashboard({ color }: { color: string }) {
@@ -118,6 +119,21 @@ const bottomItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  async function handleLogoutConfirm() {
+    try {
+      // api instance sends the Authorization header the middleware requires,
+      // withCredentials sends the refresh_token cookie so the server can revoke it
+      await api.post('/auth/logout', null, { withCredentials: true });
+    } catch { /* ignore — still clear client state even if server call fails */ }
+    setAccessToken(null);               // wipe in-memory access token
+    try { localStorage.clear(); } catch { /* storage blocked */ }
+    // Hard redirect — full page reload wipes React Query cache and all JS state
+    window.location.href = '/login';
+  }
+
   const { data: me } = useQuery({
     queryKey: ['me'],
     queryFn: () => api.get<{ id: string; role: string; name?: string }>('/me').then((r) => r.data),
@@ -139,6 +155,7 @@ export function Sidebar() {
   }
 
   return (
+    <>
     <nav
       aria-label="Main navigation"
       style={{
@@ -261,12 +278,13 @@ export function Sidebar() {
       </div>
 
       {/* User profile footer */}
-      <div style={{ padding: '12px 16px 16px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+      <div style={{ padding: '12px 12px 16px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', gap: 8 }}>
         <Link
           href="/profile"
           style={{
+            flex: 1, minWidth: 0,
             display: 'flex', alignItems: 'center', gap: 10,
-            textDecoration: 'none', borderRadius: 8, padding: '4px 0',
+            textDecoration: 'none', borderRadius: 8, padding: '4px 4px',
           }}
         >
           {avatarSrc ? (
@@ -291,7 +309,110 @@ export function Sidebar() {
             </div>
           </div>
         </Link>
+
+        {/* Logout button */}
+        <button
+          aria-label="Sign out"
+          title="Sign out"
+          onClick={() => setShowLogoutConfirm(true)}
+          style={{
+            flexShrink: 0,
+            width: 36, height: 36,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(229,57,53,0.12)',
+            border: '1px solid rgba(229,57,53,0.35)',
+            borderRadius: 8,
+            color: '#EF9A9A',
+            cursor: 'pointer',
+            transition: 'background 150ms',
+          }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(229,57,53,0.25)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(229,57,53,0.12)'; }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M5 5h7V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h7v-2H5V5z"/>
+            <path d="M21 12l-4-4v3H9v2h8v3l4-4z"/>
+          </svg>
+        </button>
       </div>
+
     </nav>
+
+      {/* Portal — renders at document.body, escaping the sidebar's stacking context */}
+      {showLogoutConfirm && typeof document !== 'undefined' && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sidebar-logout-title"
+          style={{
+            position: 'fixed', inset: 0, zIndex: 9999,
+            background: 'rgba(0,0,0,0.6)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: 24,
+          }}
+          onClick={() => setShowLogoutConfirm(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--bg-surface)',
+              borderRadius: 16,
+              padding: '28px 24px 24px',
+              width: '100%', maxWidth: 360,
+              boxShadow: '0 8px 32px rgba(0,0,0,0.32)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+              <div style={{
+                width: 56, height: 56, borderRadius: '50%',
+                background: '#FFF3E0',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="#E65100" aria-hidden="true">
+                  <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>
+                </svg>
+              </div>
+            </div>
+            <h2 id="sidebar-logout-title" style={{
+              margin: '0 0 8px', textAlign: 'center',
+              font: '700 17px var(--font-inter, system-ui)',
+              color: 'var(--fg-primary)',
+            }}>
+              Sign Out?
+            </h2>
+            <p style={{
+              margin: '0 0 24px', textAlign: 'center',
+              font: 'var(--t-body)', color: 'var(--fg-secondary)', lineHeight: 1.5,
+            }}>
+              You will be signed out of your account. Any unsaved changes will be lost.
+            </p>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                onClick={() => setShowLogoutConfirm(false)}
+                style={{
+                  flex: 1, padding: '11px 0', borderRadius: 10,
+                  border: '1px solid var(--border)', background: 'var(--bg-raised)',
+                  color: 'var(--fg-primary)',
+                  font: '600 14px var(--font-inter, system-ui)', cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleLogoutConfirm}
+                style={{
+                  flex: 1, padding: '11px 0', borderRadius: 10,
+                  border: 'none', background: '#E53935', color: '#fff',
+                  font: '600 14px var(--font-inter, system-ui)', cursor: 'pointer',
+                }}
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
   );
 }

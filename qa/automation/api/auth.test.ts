@@ -65,7 +65,8 @@ describe('TC-AUTH-003 login with unknown email', () => {
 });
 
 // ---------------------------------------------------------------------------
-// TC-AUTH-004: Login before email verified
+// TC-AUTH-004: Login before email verified (only enforced when email is configured)
+// TEST_EMAIL_MOCK=true in setup.ts so this check is active during tests.
 // ---------------------------------------------------------------------------
 describe('TC-AUTH-004 login with unverified email', () => {
   it('returns 403 EMAIL_NOT_VERIFIED', async () => {

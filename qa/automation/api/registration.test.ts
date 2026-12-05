@@ -430,6 +430,37 @@ describe('TC-REG-014: raw token from DB does not work', () => {
 // TC-REG-015: Email bodies contain the link and no financial data
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// TC-REG-016: When email is NOT configured, registration auto-verifies and
+// login succeeds without a verification step
+// ---------------------------------------------------------------------------
+
+describe('TC-REG-016: auto-verify when email not configured', () => {
+  it('returns auto_verified:true and user can log in immediately', async () => {
+    const original = process.env.TEST_EMAIL_MOCK;
+    process.env.TEST_EMAIL_MOCK = 'false';
+    clearTestInbox(); // resets the cached transport singleton
+    try {
+      const email = `reg-016-${Date.now()}@example.com`;
+      const password = 'password1234';
+      const res = await ctx.makeRequest('POST', '/api/v1/auth/register', {
+        body: { name: 'Auto User', email, password },
+      });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.auto_verified).toBe(true);
+      expect(getTestInbox().length).toBe(0);
+      // Can log in without a separate verification step
+      const loginRes = await ctx.makeRequest('POST', '/api/v1/auth/login', { body: { email, password } });
+      expect(loginRes.status).toBe(200);
+      expect((await loginRes.json()).accessToken).toBeDefined();
+    } finally {
+      process.env.TEST_EMAIL_MOCK = original;
+      clearTestInbox();
+    }
+  });
+});
+
 describe('TC-REG-015: email bodies', () => {
   it('verification email contains the link and no financial data', async () => {
     const email = `reg-015a-${Date.now()}@example.com`;

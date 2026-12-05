@@ -41,15 +41,28 @@ class ResendTransport implements EmailTransport {
 
 let transport: EmailTransport | null = null;
 
+const PLACEHOLDER_KEYS = ['re_xxxx', 'change-me', ''];
+
+/**
+ * True when a real Resend API key is set, or when TEST_EMAIL_MOCK=true so
+ * test suites exercise the full email-verification code path via InMemoryTransport.
+ */
+export function isEmailConfigured(): boolean {
+  if (process.env.TEST_EMAIL_MOCK === 'true') return true;
+  const key = process.env.RESEND_API_KEY ?? '';
+  return key.length > 0 && !PLACEHOLDER_KEYS.some((p) => key.startsWith(p));
+}
+
 export function getEmailTransport(): EmailTransport {
   if (!transport) {
-    if (process.env.RESEND_API_KEY) {
+    // TEST_EMAIL_MOCK: simulate configured email using in-memory inbox (no real API calls)
+    if (process.env.TEST_EMAIL_MOCK === 'true' || !isEmailConfigured()) {
+      transport = new InMemoryTransport();
+    } else {
       transport = new ResendTransport(
-        process.env.RESEND_API_KEY,
+        process.env.RESEND_API_KEY!,
         process.env.EMAIL_FROM ?? 'noreply@fintrackbd.com'
       );
-    } else {
-      transport = new InMemoryTransport();
     }
   }
   return transport;
