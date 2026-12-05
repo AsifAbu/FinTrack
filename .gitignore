@@ -39,8 +39,15 @@ _tmp_*.js
 *.log
 npm-debug.log*
 
-# Local Claude Code settings (personal, not shared)
+# Local Claude Code settings and personal skill files (not shared)
 .claude/settings.local.json
+.claude/*.md
+
+# Graphify knowledge-graph output (generated, not source)
+graphify-out/
+
+# npm credentials / registry config
+.npmrc
 
 # OS / editor
 .DS_Store
